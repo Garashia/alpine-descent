@@ -458,7 +458,7 @@ function jump() {
   if (state === 'play' && !airborne && !fallTime && speed > 2.2) {
     const g = currentGrade();
     worldY = currentGroundY() + 0.05;
-    vy = g.hx * vx + g.hz * vz + 5.6;
+    vy = clamp(g.hx * vx + g.hz * vz + 4.4, -18, 5.2);
     airborne = true;
     air = 0.05;
     showNotice('JUMP', '', 0.9);
@@ -749,7 +749,7 @@ function skiStep(dt) {
     edgeLoad = 0;
   } else {
     const edgeAng = Math.abs(turn) * (brake ? 0.92 : 0.7);
-    const grip = ice ? 0.34 : powder ? 0.82 : rock ? 0.65 : road ? 0.92 : 1.18;
+    const grip = ice ? 0.46 : powder ? 0.85 : rock ? 0.65 : road ? 0.92 : 1.18;
     const sidecut = 16.5 * Math.max(0.28, Math.cos(edgeAng));
     const yawRate = clamp(oldSpeed / sidecut, 0.24, 1.9) * Math.abs(turn);
     let steerTarget =
@@ -775,9 +775,9 @@ function skiStep(dt) {
     const maxLat = sideGrip * (0.68 + Math.abs(turn) * 0.52 + (brake ? 0.3 : 0));
     const lateral = clamp(rawLat, -maxLat, maxLat);
 
-    const longMu = road ? 0.22 : rock ? 0.14 : powder ? 0.088 : ice ? 0.014 : 0.028;
+    const longMu = road ? 0.22 : rock ? 0.14 : powder ? 0.092 : ice ? 0.022 : 0.032;
     const fricMag = Math.min(Math.abs(forward) / dt, g.g * (longMu + (brake ? 0.16 : 0))) * Math.sign(forward);
-    const drag = (tuck ? 0.00125 : 0.0031) * oldSpeed * (1 + (powder ? 0.14 : 0));
+    const drag = (tuck ? 0.0019 : 0.0042) * oldSpeed * (1 + (powder ? 0.14 : 0));
 
     // Pole push acceleration on flats or low speed.
     let push = 0;
@@ -807,15 +807,17 @@ function skiStep(dt) {
     }
     if (steer !== 0) steerPrev = steer;
 
-    // Terrain crest airborne break.
-    if (!fallTime && !activeCave && oldSpeed > 12) {
-      const dT = 0.06;
-      const hPrev = H(px - vx * dT, pz - vz * dT);
-      const hAhead = H(px + vx * dT, pz + vz * dT);
-      const curv = (hAhead + hPrev - 2 * ground0) / (dT * dT);
-      if (curv < -12.5) {
+    // Terrain crest airborne break sampled over a realistic ski-stride span.
+    if (!fallTime && !activeCave && oldSpeed > 15) {
+      const ux = vx / oldSpeed;
+      const uz = vz / oldSpeed;
+      const span = clamp(oldSpeed * 0.11, 2.5, 5.5);
+      const hPrev = H(px - ux * span, pz - uz * span);
+      const hAhead = H(px + ux * span, pz + uz * span);
+      const curv = ((hAhead + hPrev - 2 * ground0) / (span * span)) * (oldSpeed * oldSpeed);
+      if (curv < -26) {
         airborne = true;
-        vy = g.hx * vx + g.hz * vz;
+        vy = Math.min(2.2, g.hx * vx + g.hz * vz);
         worldY = ground0 + 0.04;
         air = 0.04;
         showNotice('AIRBORNE', '', 0.85);
@@ -823,11 +825,11 @@ function skiStep(dt) {
     }
   }
 
-  // Max terminal speed (~190 km/h = 53 m/s).
+  // Max terminal speed (~158 km/h = 44 m/s).
   const vel = Math.hypot(vx, vz);
-  if (vel > 53) {
-    vx *= 53 / vel;
-    vz *= 53 / vel;
+  if (vel > 44) {
+    vx *= 44 / vel;
+    vz *= 44 / vel;
   }
 
   px += vx * dt;

@@ -59,7 +59,9 @@ export function ridgedFbm(x, z, octaves = 4) {
   let weight = 1;
   let norm = 0;
   for (let i = 0; i < octaves; i++) {
-    let signal = 1 - Math.abs(noise2(x * freq, z * freq) * 2 - 1);
+    const raw = noise2(x * freq, z * freq) * 2 - 1;
+    let signal = 1 - Math.sqrt(raw * raw + 0.025);
+    signal = Math.max(0, signal);
     signal *= signal * weight;
     weight = clamp(signal * 1.9, 0.25, 1.0);
     sum += signal * amp;
@@ -189,10 +191,11 @@ function rawTerrain(x, z) {
     if (proj > -1400 && proj < r.len) {
       const perp = Math.abs(-(x - SUMMIT_POS.x) * uz + (z - SUMMIT_POS.z) * ux);
       const t = clamp(proj / r.len, 0, 1);
+      const tailFade = smooth(-1400, 0, proj);
       const wHere = r.w * (0.42 + 0.85 * Math.pow(t, 0.72));
       const crest = Math.exp(-Math.pow(perp / wHere, 1.55));
       const profile = Math.pow(1 - t, 1.28) * (0.94 + 0.08 * Math.sin(t * 13 + r.cp));
-      const contrib = crest * profile * r.h * 2080;
+      const contrib = crest * profile * tailFade * r.h * 2080;
       if (contrib > ridgeMax) ridgeMax = contrib;
       ridgeAdd += contrib * 0.22;
     }
@@ -222,8 +225,9 @@ function rawTerrain(x, z) {
     const { d, t } = distToSegment(x, z, v.ax, v.az, v.bx, v.bz);
     const vw = v.w * (0.55 + 0.68 * t);
     if (d < vw * 1.9) {
-      // Smooth U-shaped cross-section.
-      const carve = Math.exp(-Math.pow(d / vw, 2.05)) * (0.28 + 0.72 * Math.sin(Math.min(1, t) * Math.PI * 0.75));
+      // Smooth U-shaped cross-section fading cleanly to zero at boundary.
+      const edgeFade = 1 - smooth(vw * 1.35, vw * 1.9, d);
+      const carve = Math.exp(-Math.pow(d / vw, 2.05)) * edgeFade * (0.28 + 0.72 * Math.sin(Math.min(1, t) * Math.PI * 0.75));
       h -= carve * v.depth * clamp((h - WORLD_BASE_ALT) / 1400, 0.2, 1.05);
     }
   }
@@ -296,14 +300,14 @@ const SUMMIT_PLAT_ALT = Math.round(scaledTerrain(SUMMIT_STATION.x, SUMMIT_STATIO
 
 // Small alpine ledges for landmarks & Easter eggs so structures rest naturally on snow.
 const SHELF_PADS = [
-  { x: SUMMIT_POS.x, z: SUMMIT_POS.z, r: 28, blend: 74, alt: TARGET_SUMMIT_ALT },
-  { x: 1620, z: -1680, r: 28, blend: 64 }, // monolith
-  { x: 5250, z: -240, r: 34, blend: 76 },  // shrine
-  { x: -4450, z: -3480, r: 32, blend: 72 }, // ufo
-  { x: -4250, z: 1650, r: 32, blend: 72 },  // radar
-  { x: -3620, z: 3560, r: 34, blend: 78 },  // snowmen
-  { x: 4180, z: 5120, r: 28, blend: 64 },   // cabin
-  { x: 3850, z: -2650, r: 28, blend: 64 },  // probe
+  { x: SUMMIT_POS.x, z: SUMMIT_POS.z, r: 28, blend: 120, alt: TARGET_SUMMIT_ALT },
+  { x: 1620, z: -1680, r: 28, blend: 96 }, // monolith
+  { x: 5250, z: -240, r: 34, blend: 108 },  // shrine
+  { x: -4450, z: -3480, r: 32, blend: 104 }, // ufo
+  { x: -4250, z: 1650, r: 32, blend: 104 },  // radar
+  { x: -3620, z: 3560, r: 34, blend: 110 },  // snowmen
+  { x: 4180, z: 5120, r: 28, blend: 96 },   // cabin
+  { x: 3850, z: -2650, r: 28, blend: 96 },  // probe
 ].map((p) => ({ ...p, alt: p.alt !== undefined ? p.alt : Math.round(scaledTerrain(p.x, p.z)) }));
 
 // Main terrain height function in meters above sea level.
